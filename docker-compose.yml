@@ -1,0 +1,118 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blockpay
+      POSTGRES_PASSWORD: blockpay
+      POSTGRES_DB: blockpay
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blockpay -d blockpay"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ethereum:
+    image: trufflesuite/ganache:v7.9.2
+    command:
+      - "--server.host=0.0.0.0"
+      - "--chain.chainId=1337"
+      - "--wallet.accounts=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef,1000000000000000000000"
+      - "--miner.blockTime=0"
+    ports:
+      - "8545:8545"
+
+  migrate:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: blockpay
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        for migration in /migrations/*.sql; do
+          echo "applying $$migration"
+          psql -h postgres -U blockpay -d blockpay -v ON_ERROR_STOP=1 -f "$$migration"
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  webhook-receiver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BIN: webhook-receiver
+    ports:
+      - "9000:9000"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BIN: api
+    environment:
+      BLOCKPAY_ADDR: ":8080"
+      BLOCKPAY_DATABASE_URL: "postgres://blockpay:blockpay@postgres:5432/blockpay?sslmode=disable"
+      BLOCKPAY_REDIS_URL: "redis://redis:6379/0"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      webhook-receiver:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  webhook-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BIN: webhook-worker
+    environment:
+      BLOCKPAY_DATABASE_URL: "postgres://blockpay:blockpay@postgres:5432/blockpay?sslmode=disable"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  blockchain-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BIN: blockchain-worker
+    environment:
+      BLOCKPAY_DATABASE_URL: "postgres://blockpay:blockpay@postgres:5432/blockpay?sslmode=disable"
+      BLOCKPAY_REDIS_URL: "redis://redis:6379/0"
+      BLOCKPAY_ETHEREUM_RPC_URL: "http://ethereum:8545"
+      # A funded Ganache development account. Never use this key outside local development.
+      BLOCKPAY_ETHEREUM_PRIVATE_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      ethereum:
+        condition: service_started

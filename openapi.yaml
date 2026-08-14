@@ -1,0 +1,35 @@
+openapi: 3.0.3
+info: { title: BlockPay API, version: 1.0.0 }
+servers: [{ url: http://localhost:8080 }]
+paths:
+  /merchants:
+    post:
+      summary: Create a merchant and receive its one-time API key
+      responses: { '201': { description: Created } }
+  /payments:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 255 } }]
+      responses: { '201': { description: Created }, '200': { description: Idempotent replay }, '400': { description: Invalid request } }
+  /payments/{paymentID}:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: paymentID, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Payment }, '404': { description: Not found } }
+  /webhook-deliveries:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: payment_id, in: query, schema: { type: string } }, { name: status, in: query, schema: { type: string } }, { name: limit, in: query, schema: { type: integer, maximum: 100 } }]
+      responses: { '200': { description: Webhook deliveries } }
+  /webhook-deliveries/{deliveryID}:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: deliveryID, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Webhook delivery } }
+  /webhook-deliveries/{deliveryID}/replay:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: deliveryID, in: path, required: true, schema: { type: string } }]
+      responses: { '204': { description: Queued }, '409': { description: Delivery is not failed } }
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer } }
