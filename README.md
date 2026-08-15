@@ -143,7 +143,7 @@ Observability endpoints:
 go run ./cmd/api
 ```
 
-The service listens on `:8080` by default and exposes `GET /healthz`, `POST /merchants`, and `POST /payments`.
+The API is exposed at `http://localhost:8095` through Docker Compose and exposes `GET /healthz`, `POST /merchants`, and `POST /payments`.
 
 Health endpoints:
 
@@ -155,7 +155,7 @@ Health endpoints:
 Create a merchant:
 
 ```bash
-curl -X POST http://localhost:8080/merchants \
+curl -X POST http://localhost:8095/merchants \
 	-H "Content-Type: application/json" \
 	-d '{"name":"Acme Commerce","webhook_url":"http://localhost:9000/webhooks/blockpay"}'
 ```
@@ -163,7 +163,7 @@ curl -X POST http://localhost:8080/merchants \
 Create a payment:
 
 ```bash
-curl -X POST http://localhost:8080/payments \
+curl -X POST http://localhost:8095/payments \
 	-H "Content-Type: application/json" \
 	-d '{"merchant_id":"MERCHANT_ID","amount_cents":2500,"currency":"USD"}'
 ```
