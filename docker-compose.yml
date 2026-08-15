@@ -78,7 +78,7 @@ services:
       webhook-receiver:
         condition: service_started
     ports:
-      - "8080:8080"
+      - "8095:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/readyz >/dev/null 2>&1 || exit 1"]
       interval: 5s

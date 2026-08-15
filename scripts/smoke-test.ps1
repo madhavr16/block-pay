@@ -1,5 +1,5 @@
 param(
-    [string]$ApiURL = "http://localhost:8080",
+    [string]$ApiURL = "http://localhost:8095",
     [int]$TimeoutSeconds = 45
 )
 
@@ -37,9 +37,15 @@ if ($payment.status -ne "confirmed" -or [string]::IsNullOrWhiteSpace($payment.bl
     throw "Payment $($payment.id) was not confirmed within $TimeoutSeconds seconds. Last status: $($payment.status)"
 }
 
-$deliveryCount = docker compose exec -T postgres psql -U blockpay -d blockpay -tAc "SELECT count(*) FROM webhook_deliveries WHERE payment_id = '$($payment.id)' AND event_type IN ('payment.created', 'payment.confirmed') AND status = 'delivered';"
+$deliveryCount = 0
+do {
+    $deliveryCount = docker compose exec -T postgres psql -U blockpay -d blockpay -tAc "SELECT count(*) FROM webhook_deliveries WHERE payment_id = '$($payment.id)' AND event_type IN ('payment.created', 'payment.confirmed') AND status = 'delivered';"
+    if ([int]($deliveryCount.Trim()) -eq 2) { break }
+    Start-Sleep -Milliseconds 750
+} while ((Get-Date).ToUniversalTime() -lt $deadline)
+
 if ([int]($deliveryCount.Trim()) -ne 2) {
-    throw "Expected two delivered webhooks for payment $($payment.id), got $deliveryCount"
+    throw "Expected two delivered webhooks for payment $($payment.id) within $TimeoutSeconds seconds, got $deliveryCount"
 }
 
 Write-Host "Smoke test passed: payment $($payment.id) confirmed on-chain as $($payment.blockchain_tx_hash), with two delivered webhooks."
